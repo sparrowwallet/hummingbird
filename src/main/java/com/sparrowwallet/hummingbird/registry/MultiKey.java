@@ -3,7 +3,9 @@ package com.sparrowwallet.hummingbird.registry;
 import co.nstant.in.cbor.model.Array;
 import co.nstant.in.cbor.model.DataItem;
 import co.nstant.in.cbor.model.Map;
+import co.nstant.in.cbor.model.Tag;
 import co.nstant.in.cbor.model.UnsignedInteger;
+import com.sparrowwallet.hummingbird.CborUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -34,17 +36,21 @@ public class MultiKey implements CborSerializable {
         return hdKeys;
     }
 
+    /**
+     * EC keys are written before HD keys, so the order of the keys is not preserved where both are present.
+     */
     public DataItem toCbor() {
         Map map = new Map();
         map.put(new UnsignedInteger(THRESHOLD_KEY), new UnsignedInteger(threshold));
         Array array = new Array();
-        if(ecKeys != null && !ecKeys.isEmpty()) {
+        if(ecKeys != null) {
             for(CryptoECKey cryptoECKey : ecKeys) {
                 DataItem eckeyItem = cryptoECKey.toCbor();
                 eckeyItem.setTag(RegistryType.CRYPTO_ECKEY.getTag());
                 array.add(eckeyItem);
             }
-        } else if(hdKeys != null) {
+        }
+        if(hdKeys != null) {
             for(CryptoHDKey cryptoHDKey : hdKeys) {
                 DataItem hdkeyItem = cryptoHDKey.toCbor();
                 hdkeyItem.setTag(RegistryType.CRYPTO_HDKEY.getTag());
@@ -68,11 +74,17 @@ public class MultiKey implements CborSerializable {
             }
             if(RegistryItem.toKey(intKey) == KEYS_KEY) {
                 Array keysArray = (Array)map.get(key);
-                for(DataItem keyExp : keysArray.getDataItems()) {
-                    if(keyExp.getTag().getValue() == RegistryType.CRYPTO_ECKEY.getTag()) {
+                for(DataItem keyExp : CborUtils.getItems(keysArray)) {
+                    Tag tag = keyExp.getTag();
+                    if(tag == null || tag.hasTag()) {
+                        throw new IllegalStateException("Each key must have a single tag");
+                    }
+                    if(tag.getValue() == RegistryType.CRYPTO_ECKEY.getTag()) {
                         ecKeys.add(CryptoECKey.fromCbor(keyExp));
-                    } else if(keyExp.getTag().getValue() == RegistryType.CRYPTO_HDKEY.getTag()) {
+                    } else if(tag.getValue() == RegistryType.CRYPTO_HDKEY.getTag()) {
                         hdKeys.add(CryptoHDKey.fromCbor(keyExp));
+                    } else {
+                        throw new IllegalStateException("Unknown key tag: " + tag.getValue());
                     }
                 }
             }
@@ -80,6 +92,11 @@ public class MultiKey implements CborSerializable {
 
         if(ecKeys.isEmpty() && hdKeys.isEmpty()) {
             throw new IllegalStateException("One or more of eckey or hdkey must be specified");
+        }
+
+        int keyCount = ecKeys.size() + hdKeys.size();
+        if(threshold < 1 || threshold > keyCount) {
+            throw new IllegalStateException("Invalid threshold of " + threshold + " for " + keyCount + " keys");
         }
 
         return new MultiKey(threshold, ecKeys, hdKeys);

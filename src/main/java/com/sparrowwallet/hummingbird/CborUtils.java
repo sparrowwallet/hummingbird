@@ -2,10 +2,12 @@ package com.sparrowwallet.hummingbird;
 
 import co.nstant.in.cbor.CborDecoder;
 import co.nstant.in.cbor.CborException;
+import co.nstant.in.cbor.model.Array;
 import co.nstant.in.cbor.model.DataItem;
 import co.nstant.in.cbor.model.MajorType;
 import co.nstant.in.cbor.model.SimpleValue;
 import co.nstant.in.cbor.model.SimpleValueType;
+import co.nstant.in.cbor.model.Special;
 
 import java.io.ByteArrayInputStream;
 import java.util.List;
@@ -45,6 +47,18 @@ public class CborUtils {
         }
 
         throw new IllegalArgumentException("Invalid boolean value");
+    }
+
+    /**
+     * Returns the items of an array, excluding the break that the decoder adds to the end of an indefinite length array.
+     */
+    public static List<DataItem> getItems(Array array) {
+        List<DataItem> items = array.getDataItems();
+        if(array.isChunked() && !items.isEmpty() && items.get(items.size() - 1) == Special.BREAK) {
+            return items.subList(0, items.size() - 1);
+        }
+
+        return items;
     }
 
     /**

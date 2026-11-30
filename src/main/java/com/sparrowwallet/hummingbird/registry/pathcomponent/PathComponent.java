@@ -5,6 +5,7 @@ import co.nstant.in.cbor.model.DataItem;
 import co.nstant.in.cbor.model.UnsignedInteger;
 import com.sparrowwallet.hummingbird.CborUtils;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -48,43 +49,48 @@ public abstract class PathComponent {
     public static List<PathComponent> fromCbor(DataItem item) {
         List<PathComponent> components = new ArrayList<>();
 
-        Array componentArray = (Array)item;
-        for(int i = 0; i < componentArray.getDataItems().size(); i++) {
-            DataItem component = componentArray.getDataItems().get(i);
+        List<DataItem> items = CborUtils.getItems((Array)item);
+        for(int i = 0; i < items.size(); i++) {
+            DataItem component = items.get(i);
             if(component instanceof Array) {
-                Array subcomponentArray = (Array)component;
-                if(subcomponentArray.getDataItems().isEmpty()) {
-                    boolean hardened = CborUtils.toBoolean(componentArray.getDataItems().get(++i));
-                    components.add(new WildcardPathComponent(hardened));
-                } else if(subcomponentArray.getDataItems().size() == 2) {
-                    boolean hardened = CborUtils.toBoolean(componentArray.getDataItems().get(++i));
-                    UnsignedInteger startIndex = (UnsignedInteger)subcomponentArray.getDataItems().get(0);
-                    UnsignedInteger endIndex = (UnsignedInteger)subcomponentArray.getDataItems().get(1);
-                    components.add(new RangePathComponent(toIndex(startIndex), toIndex(endIndex), hardened));
-                } else if(subcomponentArray.getDataItems().size() == 4) {
-                    UnsignedInteger externalIndex = (UnsignedInteger)subcomponentArray.getDataItems().get(0);
-                    boolean externalHardened = CborUtils.toBoolean(subcomponentArray.getDataItems().get(1));
-                    IndexPathComponent externalPathComponent = new IndexPathComponent(toIndex(externalIndex), externalHardened);
-                    UnsignedInteger internalIndex = (UnsignedInteger)subcomponentArray.getDataItems().get(2);
-                    boolean internalHardened = CborUtils.toBoolean(subcomponentArray.getDataItems().get(3));
-                    IndexPathComponent internalPathComponent = new IndexPathComponent(toIndex(internalIndex), internalHardened);
+                List<DataItem> subitems = CborUtils.getItems((Array)component);
+                if(subitems.isEmpty()) {
+                    components.add(new WildcardPathComponent(toHardened(items, ++i)));
+                } else if(subitems.size() == 2) {
+                    components.add(new RangePathComponent(toIndex(subitems.get(0)), toIndex(subitems.get(1)), toHardened(items, ++i)));
+                } else if(subitems.size() == 4) {
+                    IndexPathComponent externalPathComponent = new IndexPathComponent(toIndex(subitems.get(0)), toHardened(subitems, 1));
+                    IndexPathComponent internalPathComponent = new IndexPathComponent(toIndex(subitems.get(2)), toHardened(subitems, 3));
                     components.add(new PairPathComponent(externalPathComponent, internalPathComponent));
+                } else {
+                    throw new IllegalArgumentException("Invalid path component array of " + subitems.size() + " items");
                 }
-            } else if(component instanceof UnsignedInteger) {
-                UnsignedInteger index = (UnsignedInteger)component;
-                boolean hardened = CborUtils.toBoolean(componentArray.getDataItems().get(++i));
-                components.add(new IndexPathComponent(toIndex(index), hardened));
+            } else {
+                components.add(new IndexPathComponent(toIndex(component), toHardened(items, ++i)));
             }
         }
 
         return components;
     }
 
-    private static int toIndex(UnsignedInteger index) {
-        if(index.getValue().bitLength() >= Integer.SIZE) {
-            throw new IllegalArgumentException("Invalid index " + index.getValue() + " - most significant bit cannot be set");
+    private static boolean toHardened(List<DataItem> items, int position) {
+        if(position >= items.size()) {
+            throw new IllegalArgumentException("Missing hardened flag for path component");
         }
 
-        return index.getValue().intValue();
+        return CborUtils.toBoolean(items.get(position));
+    }
+
+    private static int toIndex(DataItem item) {
+        if(!(item instanceof UnsignedInteger)) {
+            throw new IllegalArgumentException("Invalid path component of type " + item.getMajorType());
+        }
+
+        BigInteger index = ((UnsignedInteger)item).getValue();
+        if(index.bitLength() >= Integer.SIZE) {
+            throw new IllegalArgumentException("Invalid index " + index + " - most significant bit cannot be set");
+        }
+
+        return index.intValue();
     }
 }

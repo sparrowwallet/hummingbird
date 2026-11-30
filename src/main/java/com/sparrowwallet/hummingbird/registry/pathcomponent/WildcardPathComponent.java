@@ -12,6 +12,6 @@ public class WildcardPathComponent extends PathComponent {
     }
 
     public String toString() {
-        return "*";
+        return hardened ? "*'" : "*";
     }
 }
