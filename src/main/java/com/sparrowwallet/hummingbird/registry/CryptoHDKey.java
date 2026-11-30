@@ -1,6 +1,7 @@
 package com.sparrowwallet.hummingbird.registry;
 
 import co.nstant.in.cbor.model.*;
+import com.sparrowwallet.hummingbird.CborUtils;
 
 import java.math.BigInteger;
 import java.util.Arrays;
@@ -101,12 +102,12 @@ public class CryptoHDKey extends RegistryItem {
     public DataItem toCbor() {
         Map map = new Map();
         if(master) {
-            map.put(new UnsignedInteger(IS_MASTER_KEY), SimpleValue.TRUE);
+            map.put(new UnsignedInteger(IS_MASTER_KEY), CborUtils.fromBoolean(true));
             map.put(new UnsignedInteger(KEY_DATA_KEY), new ByteString(key));
             map.put(new UnsignedInteger(CHAIN_CODE_KEY), new ByteString(chainCode));
         } else {
             if(privateKey != null) {
-                map.put(new UnsignedInteger(IS_PRIVATE_KEY), privateKey ? SimpleValue.TRUE : SimpleValue.FALSE);
+                map.put(new UnsignedInteger(IS_PRIVATE_KEY), CborUtils.fromBoolean(privateKey));
             }
             map.put(new UnsignedInteger(KEY_DATA_KEY), new ByteString(key));
             if(chainCode != null) {
@@ -162,9 +163,9 @@ public class CryptoHDKey extends RegistryItem {
             UnsignedInteger uintKey = (UnsignedInteger)key;
             int intKey = toKey(uintKey);
             if(intKey == IS_MASTER_KEY) {
-                isMasterKey = (map.get(uintKey) == SimpleValue.TRUE);
+                isMasterKey = CborUtils.toBoolean(map.get(uintKey));
             } else if(intKey == IS_PRIVATE_KEY) {
-                isPrivateKey = (map.get(uintKey) == SimpleValue.TRUE);
+                isPrivateKey = CborUtils.toBoolean(map.get(uintKey));
             } else if(intKey == KEY_DATA_KEY) {
                 keyData = ((ByteString)map.get(uintKey)).getBytes();
             } else if(intKey == CHAIN_CODE_KEY) {

@@ -1,6 +1,7 @@
 package com.sparrowwallet.hummingbird.registry;
 
 import co.nstant.in.cbor.model.*;
+import com.sparrowwallet.hummingbird.CborUtils;
 
 public class CryptoECKey extends RegistryItem {
     public static final long CURVE = 1;
@@ -35,7 +36,7 @@ public class CryptoECKey extends RegistryItem {
             map.put(new UnsignedInteger(CURVE), new UnsignedInteger(curve));
         }
         if(privateKey != null) {
-            map.put(new UnsignedInteger(PRIVATE), privateKey ? SimpleValue.TRUE : SimpleValue.FALSE);
+            map.put(new UnsignedInteger(PRIVATE), CborUtils.fromBoolean(privateKey));
         }
         map.put(new UnsignedInteger(DATA), new ByteString(data));
         return map;
@@ -58,7 +59,7 @@ public class CryptoECKey extends RegistryItem {
             if(intKey == CURVE) {
                 curve = ((UnsignedInteger)map.get(key)).getValue().intValueExact();
             } else if(intKey == PRIVATE) {
-                privateKey = (map.get(key) == SimpleValue.TRUE);
+                privateKey = CborUtils.toBoolean(map.get(key));
             } else if(intKey == DATA) {
                 data = ((ByteString)map.get(key)).getBytes();
             }

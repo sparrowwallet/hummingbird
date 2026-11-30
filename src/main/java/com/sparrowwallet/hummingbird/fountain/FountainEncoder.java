@@ -1,15 +1,14 @@
 package com.sparrowwallet.hummingbird.fountain;
 
 import co.nstant.in.cbor.CborBuilder;
-import co.nstant.in.cbor.CborDecoder;
 import co.nstant.in.cbor.CborEncoder;
 import co.nstant.in.cbor.CborException;
 import co.nstant.in.cbor.model.Array;
 import co.nstant.in.cbor.model.ByteString;
 import co.nstant.in.cbor.model.DataItem;
 import co.nstant.in.cbor.model.UnsignedInteger;
+import com.sparrowwallet.hummingbird.CborUtils;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.math.BigInteger;
 import java.util.ArrayList;
@@ -175,10 +174,7 @@ public class FountainEncoder {
         }
 
         public static Part fromCborBytes(byte[] cborData) throws CborException {
-            ByteArrayInputStream bais = new ByteArrayInputStream(cborData);
-            CborDecoder cborDecoder = new CborDecoder(bais);
-            cborDecoder.setMaxPreallocationSize(cborData.length);
-            List<DataItem> arrayDataItems = cborDecoder.decode();
+            List<DataItem> arrayDataItems = CborUtils.decode(cborData);
             if(arrayDataItems.size() != 1 || !(arrayDataItems.get(0) instanceof Array)) {
                 throw new CborException("Invalid part: expected a single array");
             }

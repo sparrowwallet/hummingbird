@@ -1,14 +1,12 @@
 package com.sparrowwallet.hummingbird;
 
 import co.nstant.in.cbor.CborBuilder;
-import co.nstant.in.cbor.CborDecoder;
 import co.nstant.in.cbor.CborEncoder;
 import co.nstant.in.cbor.CborException;
 import co.nstant.in.cbor.model.ByteString;
 import co.nstant.in.cbor.model.DataItem;
 import com.sparrowwallet.hummingbird.registry.*;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.List;
@@ -52,7 +50,7 @@ public class UR {
         RegistryType registryType = getRegistryType();
 
         try {
-            List<DataItem> dataItems = decodeCbor(getCborBytes());
+            List<DataItem> dataItems = CborUtils.decode(getCborBytes());
             DataItem item = dataItems.get(0);
 
             if(registryType == RegistryType.BYTES) {
@@ -111,7 +109,7 @@ public class UR {
 
     public byte[] toBytes() throws InvalidCBORException {
         try {
-            List<DataItem> dataItems = decodeCbor(getCborBytes());
+            List<DataItem> dataItems = CborUtils.decode(getCborBytes());
             if(dataItems.isEmpty() || !(dataItems.get(0) instanceof ByteString)) {
                 throw new InvalidCBORException("First element of CBOR is not a byte string");
             }
@@ -120,13 +118,6 @@ public class UR {
         } catch(CborException e) {
             throw new InvalidCBORException(e.getMessage());
         }
-    }
-
-    private static List<DataItem> decodeCbor(byte[] cbor) throws CborException {
-        // Declared lengths cannot exceed the input, so cap preallocation to avoid huge allocations from malicious length headers
-        CborDecoder cborDecoder = new CborDecoder(new ByteArrayInputStream(cbor));
-        cborDecoder.setMaxPreallocationSize(cbor.length);
-        return cborDecoder.decode();
     }
 
     public static boolean isURType(String type) {

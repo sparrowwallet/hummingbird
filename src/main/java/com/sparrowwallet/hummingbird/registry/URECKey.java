@@ -1,6 +1,7 @@
 package com.sparrowwallet.hummingbird.registry;
 
 import co.nstant.in.cbor.model.*;
+import com.sparrowwallet.hummingbird.CborUtils;
 
 public class URECKey extends CryptoECKey {
     public URECKey(Integer curve, Boolean privateKey, byte[] data) {
@@ -24,7 +25,7 @@ public class URECKey extends CryptoECKey {
             if(intKey == CURVE) {
                 curve = ((UnsignedInteger)map.get(key)).getValue().intValueExact();
             } else if(intKey == PRIVATE) {
-                privateKey = (map.get(key) == SimpleValue.TRUE);
+                privateKey = CborUtils.toBoolean(map.get(key));
             } else if(intKey == DATA) {
                 data = ((ByteString)map.get(key)).getBytes();
             }

@@ -2,8 +2,8 @@ package com.sparrowwallet.hummingbird.registry.pathcomponent;
 
 import co.nstant.in.cbor.model.Array;
 import co.nstant.in.cbor.model.DataItem;
-import co.nstant.in.cbor.model.SimpleValue;
 import co.nstant.in.cbor.model.UnsignedInteger;
+import com.sparrowwallet.hummingbird.CborUtils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,26 +17,26 @@ public abstract class PathComponent {
             if(pathComponent instanceof WildcardPathComponent) {
                 WildcardPathComponent wildcardPathComponent = (WildcardPathComponent)pathComponent;
                 componentArray.add(new Array());
-                componentArray.add(wildcardPathComponent.isHardened() ? SimpleValue.TRUE : SimpleValue.FALSE);
+                componentArray.add(CborUtils.fromBoolean(wildcardPathComponent.isHardened()));
             } else if(pathComponent instanceof RangePathComponent) {
                 RangePathComponent rangePathComponent = (RangePathComponent)pathComponent;
                 Array array = new Array();
                 array.add(new UnsignedInteger(rangePathComponent.getStart()));
                 array.add(new UnsignedInteger(rangePathComponent.getEnd()));
                 componentArray.add(array);
-                componentArray.add(rangePathComponent.isHardened() ? SimpleValue.TRUE : SimpleValue.FALSE);
+                componentArray.add(CborUtils.fromBoolean(rangePathComponent.isHardened()));
             } else if(pathComponent instanceof PairPathComponent) {
                 PairPathComponent pairPathComponent = (PairPathComponent)pathComponent;
                 Array array = new Array();
                 array.add(new UnsignedInteger(pairPathComponent.getExternal().getIndex()));
-                array.add(pairPathComponent.getExternal().isHardened() ? SimpleValue.TRUE : SimpleValue.FALSE);
+                array.add(CborUtils.fromBoolean(pairPathComponent.getExternal().isHardened()));
                 array.add(new UnsignedInteger(pairPathComponent.getInternal().getIndex()));
-                array.add(pairPathComponent.getInternal().isHardened() ? SimpleValue.TRUE : SimpleValue.FALSE);
+                array.add(CborUtils.fromBoolean(pairPathComponent.getInternal().isHardened()));
                 componentArray.add(array);
             } else if(pathComponent instanceof IndexPathComponent) {
                 IndexPathComponent indexPathComponent = (IndexPathComponent)pathComponent;
                 componentArray.add(new UnsignedInteger(indexPathComponent.getIndex()));
-                componentArray.add(indexPathComponent.isHardened() ? SimpleValue.TRUE : SimpleValue.FALSE);
+                componentArray.add(CborUtils.fromBoolean(indexPathComponent.isHardened()));
             } else {
                 throw new IllegalArgumentException("Unknown path component of " + pathComponent.getClass());
             }
@@ -54,25 +54,25 @@ public abstract class PathComponent {
             if(component instanceof Array) {
                 Array subcomponentArray = (Array)component;
                 if(subcomponentArray.getDataItems().isEmpty()) {
-                    boolean hardened = (componentArray.getDataItems().get(++i) == SimpleValue.TRUE);
+                    boolean hardened = CborUtils.toBoolean(componentArray.getDataItems().get(++i));
                     components.add(new WildcardPathComponent(hardened));
                 } else if(subcomponentArray.getDataItems().size() == 2) {
-                    boolean hardened = (componentArray.getDataItems().get(++i) == SimpleValue.TRUE);
+                    boolean hardened = CborUtils.toBoolean(componentArray.getDataItems().get(++i));
                     UnsignedInteger startIndex = (UnsignedInteger)subcomponentArray.getDataItems().get(0);
                     UnsignedInteger endIndex = (UnsignedInteger)subcomponentArray.getDataItems().get(1);
                     components.add(new RangePathComponent(toIndex(startIndex), toIndex(endIndex), hardened));
                 } else if(subcomponentArray.getDataItems().size() == 4) {
                     UnsignedInteger externalIndex = (UnsignedInteger)subcomponentArray.getDataItems().get(0);
-                    boolean externalHardened = (subcomponentArray.getDataItems().get(1) == SimpleValue.TRUE);
+                    boolean externalHardened = CborUtils.toBoolean(subcomponentArray.getDataItems().get(1));
                     IndexPathComponent externalPathComponent = new IndexPathComponent(toIndex(externalIndex), externalHardened);
                     UnsignedInteger internalIndex = (UnsignedInteger)subcomponentArray.getDataItems().get(2);
-                    boolean internalHardened = (subcomponentArray.getDataItems().get(3) == SimpleValue.TRUE);
+                    boolean internalHardened = CborUtils.toBoolean(subcomponentArray.getDataItems().get(3));
                     IndexPathComponent internalPathComponent = new IndexPathComponent(toIndex(internalIndex), internalHardened);
                     components.add(new PairPathComponent(externalPathComponent, internalPathComponent));
                 }
             } else if(component instanceof UnsignedInteger) {
                 UnsignedInteger index = (UnsignedInteger)component;
-                boolean hardened = (componentArray.getDataItems().get(++i) == SimpleValue.TRUE);
+                boolean hardened = CborUtils.toBoolean(componentArray.getDataItems().get(++i));
                 components.add(new IndexPathComponent(toIndex(index), hardened));
             }
         }

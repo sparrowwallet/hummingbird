@@ -1,6 +1,7 @@
 package com.sparrowwallet.hummingbird.registry;
 
 import co.nstant.in.cbor.model.*;
+import com.sparrowwallet.hummingbird.CborUtils;
 
 public class URHDKey extends CryptoHDKey {
     public URHDKey(byte[] key, byte[] chainCode) {
@@ -58,9 +59,9 @@ public class URHDKey extends CryptoHDKey {
             UnsignedInteger uintKey = (UnsignedInteger)key;
             int intKey = toKey(uintKey);
             if(intKey == IS_MASTER_KEY) {
-                isMasterKey = (map.get(uintKey) == SimpleValue.TRUE);
+                isMasterKey = CborUtils.toBoolean(map.get(uintKey));
             } else if(intKey == IS_PRIVATE_KEY) {
-                isPrivateKey = (map.get(uintKey) == SimpleValue.TRUE);
+                isPrivateKey = CborUtils.toBoolean(map.get(uintKey));
             } else if(intKey == KEY_DATA_KEY) {
                 keyData = ((ByteString)map.get(uintKey)).getBytes();
             } else if(intKey == CHAIN_CODE_KEY) {
