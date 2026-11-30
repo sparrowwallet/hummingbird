@@ -3,8 +3,6 @@ package com.sparrowwallet.hummingbird.registry;
 import co.nstant.in.cbor.model.ByteString;
 import co.nstant.in.cbor.model.DataItem;
 
-import java.util.Arrays;
-
 public class URSSKR extends CryptoSskr {
     public URSSKR(byte[] split) {
         super(split);
@@ -16,8 +14,6 @@ public class URSSKR extends CryptoSskr {
     }
 
     public static URSSKR fromCbor(DataItem item) {
-        byte[] itemBytes = ((ByteString)item).getBytes();
-        byte[] normalisedSplit = Arrays.copyOfRange(itemBytes, 1, itemBytes.length);
-        return new URSSKR(normalisedSplit);
+        return new URSSKR(((ByteString)item).getBytes());
     }
 }

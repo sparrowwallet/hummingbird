@@ -1,7 +1,5 @@
 package com.sparrowwallet.hummingbird.registry;
 
-import java.util.Arrays;
-
 import co.nstant.in.cbor.model.ByteString;
 import co.nstant.in.cbor.model.DataItem;
 
@@ -27,8 +25,6 @@ public class CryptoSskr extends RegistryItem {
     }
 
     public static CryptoSskr fromCbor(DataItem item) {
-        byte[] itemBytes = ((ByteString)item).getBytes();
-        byte[] normalisedSplit = Arrays.copyOfRange(itemBytes, 1, itemBytes.length);
-        return new CryptoSskr(normalisedSplit);
+        return new CryptoSskr(((ByteString)item).getBytes());
     }
 }
