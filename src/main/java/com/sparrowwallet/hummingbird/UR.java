@@ -117,6 +117,8 @@ public class UR {
             return ((ByteString)dataItems.get(0)).getBytes();
         } catch(CborException e) {
             throw new InvalidCBORException(e.getMessage());
+        } catch(RuntimeException e) {
+            throw new InvalidCBORException("Invalid byte string CBOR: " + e.getMessage());
         }
     }
 

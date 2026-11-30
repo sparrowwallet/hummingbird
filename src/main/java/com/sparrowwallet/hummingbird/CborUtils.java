@@ -11,13 +11,18 @@ import java.io.ByteArrayInputStream;
 import java.util.List;
 
 public class CborUtils {
+    // Upper bound on the nesting of containers and tags, well above the deepest registry item, to bound recursion when decoding untrusted input
+    public static final int MAX_DEPTH = 64;
+
+    // Upper bound on the preallocation for each open container, since nested containers can each declare a length of up to the size of the input
+    private static final int MAX_PREALLOCATION_SIZE = 4096;
+
     private CborUtils() {
     }
 
     public static List<DataItem> decode(byte[] cbor) throws CborException {
-        // Declared lengths cannot exceed the input, so cap preallocation to avoid huge allocations from malicious length headers
-        CborDecoder cborDecoder = new UntaggedSpecialDecoder(cbor);
-        cborDecoder.setMaxPreallocationSize(cbor.length);
+        CborDecoder cborDecoder = new StrictDecoder(cbor);
+        cborDecoder.setMaxPreallocationSize(MAX_PREALLOCATION_SIZE);
         return cborDecoder.decode();
     }
 
@@ -43,38 +48,117 @@ public class CborUtils {
     }
 
     /**
-     * The decoder returns shared constants for booleans, null, undefined and break, and applies any tags to them directly.
-     * Reject a tag on these items before it is applied, so that untrusted input cannot alter the constants, even briefly.
-     * Floating point numbers are not shared, and may be tagged.
+     * Checks the header of each item before it is decoded:
+     * <ul>
+     * <li>Nesting is limited, as the decoder is recursive.</li>
+     * <li>Declared lengths cannot exceed the remaining input. The decoder otherwise handles lengths of 2^63 and above as negative, or as indefinite.</li>
+     * <li>Integers and tags cannot be of indefinite length, and tags must be representable, as the decoder otherwise returns negative values.</li>
+     * <li>Simple values cannot be tagged. The decoder returns shared constants for booleans, null, undefined and break, and applies any tags to them directly,
+     * so these are rejected before the tag is applied. Floating point numbers are not shared, and may be tagged.</li>
+     * </ul>
      */
-    private static class UntaggedSpecialDecoder extends CborDecoder {
+    private static class StrictDecoder extends CborDecoder {
         private final ByteArrayInputStream input;
+        private int depth;
         private boolean tagged;
 
-        public UntaggedSpecialDecoder(byte[] cbor) {
+        public StrictDecoder(byte[] cbor) {
             this(new ByteArrayInputStream(cbor));
         }
 
-        private UntaggedSpecialDecoder(ByteArrayInputStream input) {
+        private StrictDecoder(ByteArrayInputStream input) {
             super(input);
             this.input = input;
         }
 
         @Override
         public DataItem decodeNext() throws CborException {
-            // Called for every item, including the content of a tag
-            input.mark(1);
-            int initialByte = input.read();
-            input.reset();
+            // Called for every item, including the content of a container or tag
+            checkHeader();
 
-            MajorType majorType = initialByte == -1 ? MajorType.INVALID : MajorType.ofByte(initialByte);
-            boolean isFloat = initialByte >= 0xf9 && initialByte <= 0xfb;
-            if(tagged && majorType == MajorType.SPECIAL && !isFloat) {
-                throw new CborException("Tags are not supported on simple values");
+            if(depth >= MAX_DEPTH) {
+                throw new CborException("Items are nested too deeply");
             }
-            tagged = majorType == MajorType.TAG;
 
-            return super.decodeNext();
+            depth++;
+            try {
+                return super.decodeNext();
+            } finally {
+                depth--;
+            }
+        }
+
+        private void checkHeader() throws CborException {
+            input.mark(Long.BYTES + 1);
+            try {
+                int initialByte = input.read();
+                boolean afterTag = tagged;
+                tagged = false;
+                if(initialByte == -1) {
+                    return;
+                }
+
+                int additionalInformation = initialByte & 31;
+                boolean indefinite = additionalInformation == 31;
+                MajorType majorType = MajorType.ofByte(initialByte);
+                switch(majorType) {
+                    case UNSIGNED_INTEGER:
+                    case NEGATIVE_INTEGER:
+                        if(indefinite) {
+                            throw new CborException("Integers cannot have an indefinite length");
+                        }
+                        break;
+                    case BYTE_STRING:
+                    case UNICODE_STRING:
+                    case ARRAY:
+                    case MAP:
+                        if(!indefinite) {
+                            long length = readArgument(additionalInformation);
+                            // Each map entry is at least two bytes
+                            int maxLength = majorType == MajorType.MAP ? input.available() / 2 : input.available();
+                            if(Long.compareUnsigned(length, maxLength) > 0) {
+                                throw new CborException("Declared length of " + Long.toUnsignedString(length) + " exceeds the remaining input");
+                            }
+                        }
+                        break;
+                    case TAG:
+                        if(indefinite || readArgument(additionalInformation) < 0) {
+                            throw new CborException("Invalid tag number");
+                        }
+                        tagged = true;
+                        break;
+                    case SPECIAL:
+                        boolean floatingPoint = initialByte >= 0xf9 && initialByte <= 0xfb;
+                        if(afterTag && !floatingPoint) {
+                            throw new CborException("Tags are not supported on simple values");
+                        }
+                        break;
+                    default:
+                        break;
+                }
+            } finally {
+                input.reset();
+            }
+        }
+
+        private long readArgument(int additionalInformation) throws CborException {
+            if(additionalInformation < 24) {
+                return additionalInformation;
+            }
+            if(additionalInformation > 27) {
+                throw new CborException("Reserved additional information");
+            }
+
+            long argument = 0;
+            for(int i = 0; i < 1 << (additionalInformation - 24); i++) {
+                int next = input.read();
+                if(next == -1) {
+                    throw new CborException("Unexpected end of stream");
+                }
+                argument = (argument << Byte.SIZE) | next;
+            }
+
+            return argument;
         }
     }
 }
