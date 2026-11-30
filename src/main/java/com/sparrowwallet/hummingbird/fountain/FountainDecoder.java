@@ -26,8 +26,8 @@ public class FountainDecoder {
     private int expectedMessageLen;
     private long expectedChecksum;
 
-    private final Map<List<Integer>, Part> simpleParts = new HashMap<>();
-    private Map<List<Integer>, Part> mixedParts = new HashMap<>();
+    private final Map<Integer, Part> simpleParts = new TreeMap<>();
+    private Map<BitSet, Part> mixedParts = new LinkedHashMap<>();
     private final List<Part> queuedParts = new ArrayList<>();
 
     public int getExpectedPartCount() {
@@ -60,25 +60,47 @@ public class FountainDecoder {
     }
 
     private static class Part {
-        private final List<Integer> partIndexes;
+        private final BitSet partIndexes;
+        private final int degree;
         private final byte[] data;
 
         private int getIndex() {
-            return partIndexes.get(0);
+            return partIndexes.nextSetBit(0);
         }
 
         Part(FountainEncoder.Part part) {
-            this.partIndexes = chooseFragments(part.getSeqNum(), part.getSeqLen(), part.getChecksum());
-            this.data = part.getData();
+            this(toBitSet(chooseFragments(part.getSeqNum(), part.getSeqLen(), part.getChecksum())), part.getData());
         }
 
-        Part(List<Integer> indexes, byte[] data) {
+        // The indexes must not be modified once passed
+        Part(BitSet indexes, byte[] data) {
             this.partIndexes = indexes;
+            this.degree = indexes.cardinality();
             this.data = data;
         }
 
         public boolean isSimple() {
-            return partIndexes.size() == 1;
+            return degree == 1;
+        }
+
+        // Whether the fragments mixed into this part are a strict (proper) subset of those mixed into the other
+        public boolean isStrictSubsetOf(Part other) {
+            if(degree >= other.degree) {
+                return false;
+            }
+            if(isSimple()) {
+                return other.partIndexes.get(getIndex());
+            }
+
+            BitSet excess = (BitSet)partIndexes.clone();
+            excess.andNot(other.partIndexes);
+            return excess.isEmpty();
+        }
+
+        private static BitSet toBitSet(List<Integer> indexes) {
+            BitSet bitSet = new BitSet();
+            indexes.forEach(bitSet::set);
+            return bitSet;
         }
     }
 
@@ -107,7 +129,7 @@ public class FountainDecoder {
 
         // Add this part to the queue
         Part part = new Part(encoderPart);
-        lastPartIndexes = new HashSet<>(part.partIndexes);
+        lastPartIndexes = part.partIndexes.stream().boxed().collect(Collectors.toSet());
         enqueue(part);
 
         // Process the queue until we're done or the queue is empty
@@ -134,18 +156,12 @@ public class FountainDecoder {
     }
 
     private void printPart(Part part) {
-        List<Integer> sorted = part.partIndexes.stream().sorted().collect(Collectors.toList());
-        System.out.println("part indexes: " + sorted);
+        System.out.println("part indexes: " + part.partIndexes);
     }
 
     private void printState() {
         List<Integer> sortedReceived = recievedPartIndexes.stream().sorted().collect(Collectors.toList());
-        List<List<Integer>> mixed = mixedParts.keySet().stream().map(list -> {
-            list.sort(Comparator.naturalOrder());
-            return list;
-        }).collect(Collectors.toList());
-
-        System.out.println("parts: " + getExpectedPartCount() + ", received: " + sortedReceived + ", mixed: " + mixed + ", queued: " + queuedParts.size() + ", result: " + result);
+        System.out.println("parts: " + getExpectedPartCount() + ", received: " + sortedReceived + ", mixed: " + mixedParts.keySet() + ", queued: " + queuedParts.size() + ", result: " + result);
     }
 
     private void processQueueItem() {
@@ -167,7 +183,7 @@ public class FountainDecoder {
         List<Part> reducedParts = mixedParts.values().stream().map(part -> reducePart(part, by)).collect(Collectors.toList());
 
         // Collect all the remaining mixed parts
-        Map<List<Integer>, Part> newMixed = new HashMap<>();
+        Map<BitSet, Part> newMixed = new LinkedHashMap<>();
         reducedParts.forEach(reducedPart -> {
             // If this reduced part is now simple
             if(reducedPart.isSimple()) {
@@ -185,10 +201,10 @@ public class FountainDecoder {
     // Reduce part `a` by part `b`
     private Part reducePart(Part a, Part b) {
         // If the fragments mixed into `b` are a strict (proper) subset of those in `a`...
-        if(a.partIndexes.containsAll(b.partIndexes)) {
-            // The new fragments in the revised part are `a` - `b`.
-            List<Integer> newIndexes = new ArrayList<>(a.partIndexes);
-            newIndexes.removeAll(b.partIndexes);
+        if(b.isStrictSubsetOf(a)) {
+            // The new fragments in the revised part are `a` - `b`, which cannot be empty
+            BitSet newIndexes = (BitSet)a.partIndexes.clone();
+            newIndexes.andNot(b.partIndexes);
 
             // The new data in the revised part are `a` XOR `b`
             byte[] newdata = FountainEncoder.xor(a.data, b.data);
@@ -201,20 +217,19 @@ public class FountainDecoder {
 
     private void processSimplePart(Part part) {
         // Don't process duplicate parts
-        Integer fragmentIndex = part.partIndexes.get(0);
+        int fragmentIndex = part.getIndex();
         if(recievedPartIndexes.contains(fragmentIndex)) {
             return;
         }
 
         // Record this part
-        simpleParts.put(part.partIndexes, part);
+        simpleParts.put(fragmentIndex, part);
         recievedPartIndexes.add(fragmentIndex);
 
         // If we've received all the parts
         if(recievedPartIndexes.equals(expectedPartIndexes)) {
             // Reassemble the message from its fragments
-            List<Part> sortedParts = simpleParts.values().stream().sorted(Comparator.comparingInt(Part::getIndex)).collect(Collectors.toList());
-            List<byte[]> fragments = sortedParts.stream().map(part1 -> part1.data).collect(Collectors.toList());
+            List<byte[]> fragments = simpleParts.values().stream().map(part1 -> part1.data).collect(Collectors.toList());
             byte[] message = joinFragments(fragments, expectedMessageLen);
 
             // Verify the message checksum and note success or failure
@@ -248,7 +263,7 @@ public class FountainDecoder {
         if(p.isSimple()) {
             // Add it to the queue
             enqueue(p);
-        } else {
+        } else if(!mixedParts.containsKey(p.partIndexes)) {
             // Reduce all the mixed parts by this one
             reduceMixed(p);
             // Record this new mixed part
@@ -257,6 +272,11 @@ public class FountainDecoder {
     }
 
     private boolean validatePart(FountainEncoder.Part part) {
+        // Sequence numbers start at 1
+        if(part.getSeqNum() < 1) {
+            return false;
+        }
+
         // The fragments must be non-empty and together hold at least the full message
         if(part.getData().length == 0 || part.getMessageLen() > (long)part.getSeqLen() * part.getData().length) {
             return false;

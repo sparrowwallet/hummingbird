@@ -25,8 +25,7 @@ public class FountainUtils {
             RandomXoshiro256StarStar rng = new RandomXoshiro256StarStar(buffer.array());
             int degree = chooseDegree(seqLen, rng);
             List<Integer> indexes = IntStream.range(0, seqLen).boxed().collect(Collectors.toList());
-            List<Integer> shuffledIndexes = shuffled(indexes, rng);
-            return new ArrayList<>(shuffledIndexes.subList(0, degree));
+            return shuffled(indexes, rng, degree);
         }
     }
 
@@ -37,10 +36,17 @@ public class FountainUtils {
     }
 
     static List<Integer> shuffled(List<Integer> indexes, RandomXoshiro256StarStar rng) {
-        List<Integer> remaining = new ArrayList<>(indexes);
-        List<Integer> shuffled = new ArrayList<>(indexes.size());
+        return shuffled(indexes, rng, indexes.size());
+    }
 
-        while(!remaining.isEmpty()) {
+    /**
+     * Returns the first {@code count} items of the shuffled list
+     */
+    static List<Integer> shuffled(List<Integer> indexes, RandomXoshiro256StarStar rng, int count) {
+        List<Integer> remaining = new ArrayList<>(indexes);
+        List<Integer> shuffled = new ArrayList<>(count);
+
+        while(shuffled.size() < count) {
             int index = rng.nextInt(0, remaining.size());
             Integer item = remaining.remove(index);
             shuffled.add(item);
